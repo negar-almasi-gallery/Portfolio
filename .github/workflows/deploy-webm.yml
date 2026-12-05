@@ -1,0 +1,67 @@
+name: Publish optimized portfolio (WebM + MP4)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout the original portfolio and uploaded videos
+        uses: actions/checkout@v4
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+      - name: Build Jekyll site
+        uses: actions/jekyll-build-pages@v1
+        with:
+          source: ./
+          destination: ./_site
+      - name: Ensure FFmpeg is installed
+        shell: bash
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y ffmpeg
+          fi
+      - name: Reuse previously compressed videos
+        uses: actions/cache@v4
+        with:
+          path: .cache/negar-webmedia
+          key: negar-webmedia-v1-${{ hashFiles('videos/**/*.mp4', 'scripts/transcode_gallery.py') }}
+          restore-keys: |
+            negar-webmedia-v1-
+      - name: Generate optimized MP4 and WebM variants
+        shell: bash
+        run: |
+          python3 scripts/transcode_gallery.py \
+            --source videos \
+            --destination _site/videos \
+            --cache .cache/negar-webmedia \
+            --baseurl /Portfolio
+      - name: Publish compiled site artifact
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: ./_site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      pages: write
+      id-token: write
+    steps:
+      - name: Publish to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
