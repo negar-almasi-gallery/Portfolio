@@ -6,3 +6,6 @@ lang: fa
 exclude:
   - README.md
   - README_FA.md
+  - videos
+  - scripts
+  - .cache

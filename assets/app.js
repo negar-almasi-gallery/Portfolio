@@ -21,6 +21,12 @@
   const PAGE_SIZE = 6;
   let visibleLimit = PAGE_SIZE;
   let activeCategory = null;
+  // The manifest exists only in the optimized GitHub Actions deployment.
+  // The old branch-based Pages site remains fully functional with MP4 fallback.
+  let playRequest = 0;
+  const manifestPromise = fetch(new URL('assets/video-manifest.json', document.baseURI), { cache: 'no-cache' })
+    .then((response) => response.ok ? response.json() : null)
+    .catch(() => null);
   try {
     const data = JSON.parse($('galleryData').textContent);
     if (Array.isArray(data)) works = data.filter((w) => w && w.id && w.video);
@@ -68,9 +74,11 @@
     player.pause();
     player.removeAttribute('src');
     player.removeAttribute('poster');
+    player.replaceChildren();
     player.load();
   };
   const onClosed = () => {
+    playRequest += 1;
     stopPlayback();
     errorMessage.hidden = true;
     if (openId && findHashWork()?.id === openId) setHash('');
@@ -82,20 +90,42 @@
   $('closeDialog').addEventListener('click', () => dialog.close());
   player.addEventListener('error', () => { errorMessage.hidden = false; });
   player.addEventListener('loadeddata', () => { errorMessage.hidden = true; });
-  const openVideo = (work, updateHash = true, trigger = null) => {
+  const openVideo = async (work, updateHash = true, trigger = null) => {
     if (!work) return;
+    const request = ++playRequest;
     if (trigger) lastTrigger = trigger;
     errorMessage.hidden = true;
-    if (dialog.open) stopPlayback();
+    stopPlayback();
     title.textContent = text(work.title);
     description.textContent = text(work.description);
     technique.textContent = text(work.technique);
     if (work.poster) player.poster = work.poster;
-    player.src = work.video;
     openId = work.id;
     if (!dialog.open) dialog.showModal();
     if (updateHash) setHash(work.id);
     $('closeDialog').focus({ preventScroll: true });
+
+    // Usually already cached before the user scrolls to the gallery.
+    // Do not block video playback indefinitely on a slow/offline connection.
+    const manifest = await Promise.race([
+      manifestPromise,
+      new Promise((resolve) => window.setTimeout(() => resolve(null), 1000)),
+    ]);
+    if (request !== playRequest || !dialog.open) return;
+    const name = decodeURIComponent(new URL(work.video, location.href).pathname.split('/').pop() || '');
+    const variants = manifest?.files?.[name];
+    const addSource = (src, type) => {
+      const source = document.createElement('source');
+      source.src = src;
+      source.type = type;
+      player.appendChild(source);
+    };
+    if (variants?.webm && player.canPlayType('video/webm; codecs="vp9"')) {
+      addSource(variants.webm, 'video/webm');
+    }
+    addSource(variants?.mp4 || work.video, 'video/mp4');
+    player.preload = 'auto';
+    player.load();
   };
   const render = () => {
     grid.replaceChildren();
