@@ -17,6 +17,10 @@
   let works = [];
   let lastTrigger = null;
   let openId = null;
+  const moreWorks = $('moreWorks');
+  const PAGE_SIZE = 6;
+  let visibleLimit = PAGE_SIZE;
+  let activeCategory = null;
   try {
     const data = JSON.parse($('galleryData').textContent);
     if (Array.isArray(data)) works = data.filter((w) => w && w.id && w.video);
@@ -123,6 +127,26 @@
       card.append(visual, details); grid.append(card);
     });
   };
+  const updateGalleryVisibility = () => {
+    const cards = Array.from(grid.querySelectorAll('.work-card'));
+    const matching = cards.filter((card) => activeCategory === null || card.dataset.category === activeCategory);
+    let displayed = 0;
+    cards.forEach((card) => {
+      const allowed = activeCategory === null || card.dataset.category === activeCategory;
+      card.hidden = !allowed || displayed >= visibleLimit;
+      if (allowed) displayed++;
+    });
+    counter.textContent = faDigits(matching.length);
+    if (moreWorks) {
+      const remaining = Math.max(0, matching.length - visibleLimit);
+      moreWorks.hidden = remaining === 0;
+      moreWorks.textContent = remaining ? `نمایش آثار بیشتر (${faDigits(remaining)} اثر دیگر) ↓` : 'همه آثار نمایش داده شده‌اند';
+    }
+  };
+  if (moreWorks) moreWorks.addEventListener('click', () => {
+    visibleLimit += PAGE_SIZE;
+    updateGalleryVisibility();
+  });
   const renderFilters = () => {
     const categories = [...new Set(works.map((w) => text(w.category || 'سفال و سرامیک')))];
     if (categories.length < 2) return;
@@ -134,12 +158,9 @@
       button.setAttribute('aria-pressed', String(i === 0));
       button.addEventListener('click', () => {
         buttons.forEach((b) => b.setAttribute('aria-pressed', String(b === button)));
-        let count = 0;
-        for (const card of grid.querySelectorAll('.work-card')) {
-          card.hidden = i !== 0 && card.dataset.category !== label;
-          if (!card.hidden) count++;
-        }
-        counter.textContent = faDigits(count);
+        activeCategory = i === 0 ? null : label;
+        visibleLimit = PAGE_SIZE;
+        updateGalleryVisibility();
       });
       filters.append(button);
       return button;
@@ -161,7 +182,7 @@
     grid.innerHTML = '<div class="empty-state">هنوز اثری به گالری افزوده نشده است.</div>';
     return;
   }
-  render(); renderFilters(); populateHero();
+  render(); renderFilters(); populateHero(); updateGalleryVisibility();
   const selected = findHashWork();
   if (selected) openVideo(selected, false);
   window.addEventListener('hashchange', () => {
