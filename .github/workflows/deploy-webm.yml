@@ -18,13 +18,19 @@ jobs:
     steps:
       - name: Checkout the original portfolio and uploaded videos
         uses: actions/checkout@v4
+
       - name: Configure Pages
         uses: actions/configure-pages@v5
+
       - name: Build Jekyll site
         uses: actions/jekyll-build-pages@v1
         with:
           source: ./
           destination: ./_site
+
+      - name: Fix generated site permissions
+        run: sudo chown -R "$(id -u):$(id -g)" ./_site
+
       - name: Ensure FFmpeg is installed
         shell: bash
         run: |
@@ -32,6 +38,7 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y ffmpeg
           fi
+
       - name: Reuse previously compressed videos
         uses: actions/cache@v4
         with:
@@ -39,6 +46,7 @@ jobs:
           key: negar-webmedia-v1-${{ hashFiles('videos/**/*.mp4', 'scripts/transcode_gallery.py') }}
           restore-keys: |
             negar-webmedia-v1-
+
       - name: Generate optimized MP4 and WebM variants
         shell: bash
         run: |
@@ -47,6 +55,7 @@ jobs:
             --destination _site/videos \
             --cache .cache/negar-webmedia \
             --baseurl /Portfolio
+
       - name: Publish compiled site artifact
         uses: actions/upload-pages-artifact@v4
         with:
